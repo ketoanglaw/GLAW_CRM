@@ -1,0 +1,686 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  admin
+  manager
+  staff
+}
+
+enum UserStatus {
+  active
+  inactive
+}
+
+enum EmployeeStatus {
+  active
+  resigned
+  probation
+}
+
+enum ContractStatus {
+  active
+  expired
+  terminated
+}
+
+enum AppendixStatus {
+  active
+  superseded
+}
+
+enum PayrollApprovalStatus {
+  draft
+  approved
+  paid
+}
+
+enum LeaveStatus {
+  pending
+  approved
+  rejected
+}
+
+enum AttendanceType {
+  check_in
+  check_out
+}
+
+enum AvailabilityStatus {
+  available
+  busy
+  offline
+}
+
+enum ContactType {
+  customer
+  partner
+  other
+}
+
+enum QuoteType {
+  deal
+  cycle
+}
+
+enum InvoiceType {
+  standard
+  recurring
+}
+
+enum InvoiceStatus {
+  draft
+  sent
+  paid
+  overdue
+}
+
+enum PaymentType {
+  bank_transfer
+  cash
+  other
+}
+
+enum PaymentConfirmationStatus {
+  pending
+  confirmed
+}
+
+enum TaskType {
+  normal
+  review
+  follow_up
+}
+
+enum ActivityType {
+  call
+  meeting
+  email
+  note
+}
+
+enum ReminderStatus {
+  pending
+  sent
+  cancelled
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+}
+
+enum EmailQueueStatus {
+  pending
+  sent
+  failed
+}
+
+model User {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  username     String     @unique @db.VarChar(100)
+  passwordHash String     @map("password_hash")
+  fullName     String     @map("full_name") @db.VarChar(200)
+  email        String     @unique @db.VarChar(255)
+  role         UserRole
+  position     String?    @db.VarChar(100)
+  department   String?    @db.VarChar(100)
+  status       UserStatus @default(active)
+  failedLoginAttempts Int @default(0) @map("failed_login_attempts")
+  lockedUntil  DateTime?  @map("locked_until") @db.Timestamptz
+  refreshToken String?    @map("refresh_token")
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime?  @updatedAt @map("updated_at") @db.Timestamptz
+
+  employee              Employee?
+  attendances           Attendance[]
+  availabilities        Availability[]
+  ownedContacts1        Contact[]      @relation("ContactOwner1")
+  ownedContacts2        Contact[]      @relation("ContactOwner2")
+  ownedCompanies1       Company[]      @relation("CompanyOwner1")
+  ownedCompanies2       Company[]      @relation("CompanyOwner2")
+  ownedDeals1           Deal[]         @relation("DealOwner1")
+  ownedDeals2           Deal[]         @relation("DealOwner2")
+  assignedTasks         Task[]         @relation("TaskAssignee")
+  supportedTasks        Task[]         @relation("TaskSupporter")
+  auditLogs             AuditLog[]
+  createdRecords        Employee[]     @relation("EmployeeCreatedBy")
+  approvedLeaveRequests LeaveRequest[] @relation("LeaveApprovedBy")
+
+  @@map("users")
+}
+
+model Employee {
+  id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String?        @unique @map("user_id") @db.Uuid
+  employeeCode      String         @unique @map("employee_code") @db.VarChar(50)
+  fullName          String         @map("full_name") @db.VarChar(200)
+  department        String?        @db.VarChar(100)
+  position          String?        @db.VarChar(100)
+  level             String?        @db.VarChar(50)
+  status            EmployeeStatus @default(active)
+  contractType      String?        @map("contract_type") @db.VarChar(50)
+  contractReviewDate DateTime?     @map("contract_review_date") @db.Date
+  salaryReviewDate  DateTime?      @map("salary_review_date") @db.Date
+  phone             String?        @db.VarChar(20)
+  personalEmail     String?        @map("personal_email") @db.VarChar(255)
+  crmEmail          String?        @map("crm_email") @db.VarChar(255)
+  dateOfBirth       DateTime?      @map("date_of_birth") @db.Date
+  address           String?
+  permanentAddress  String?        @map("permanent_address")
+  idCardNumber      String?        @map("id_card_number") @db.VarChar(20)
+  idCardIssuedDate  DateTime?      @map("id_card_issued_date") @db.Date
+  idCardIssuedBy    String?        @map("id_card_issued_by") @db.VarChar(200)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  createdById       String?        @map("created_by") @db.Uuid
+  deletedAt         DateTime?      @map("deleted_at") @db.Timestamptz
+
+  user              User?              @relation(fields: [userId], references: [id])
+  createdBy         User?              @relation("EmployeeCreatedBy", fields: [createdById], references: [id])
+  contracts         Contract[]
+  contractAppendices ContractAppendix[]
+  payrolls          Payroll[]
+  leaveRequests     LeaveRequest[]
+
+  @@map("employees")
+}
+
+model Contract {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  employeeId     String         @map("employee_id") @db.Uuid
+  contractType   String         @map("contract_type") @db.VarChar(100)
+  contractNumber String         @unique @map("contract_number") @db.VarChar(100)
+  status         ContractStatus @default(active)
+  duration       String?        @db.VarChar(50)
+  reviewDate     DateTime?      @map("review_date") @db.Date
+  startDate      DateTime       @map("start_date") @db.Date
+  endDate        DateTime?      @map("end_date") @db.Date
+  attachmentUrl  String?        @map("attachment_url")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  createdById    String?        @map("created_by") @db.Uuid
+
+  employee   Employee           @relation(fields: [employeeId], references: [id])
+  appendices ContractAppendix[]
+
+  @@map("contracts")
+}
+
+model ContractAppendix {
+  id                      String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  contractId              String         @map("contract_id") @db.Uuid
+  employeeId              String         @map("employee_id") @db.Uuid
+  department              String?        @db.VarChar(100)
+  position                String?        @db.VarChar(100)
+  level                   String?        @db.VarChar(50)
+  baseSalary              Decimal?       @map("base_salary") @db.Decimal(15, 2)
+  responsibilityAllowance Decimal?       @map("responsibility_allowance") @db.Decimal(15, 2)
+  travelAllowance         Decimal?       @map("travel_allowance") @db.Decimal(15, 2)
+  socialInsurance         Decimal?       @map("social_insurance") @db.Decimal(15, 2)
+  annualLeaveDays         Int?           @map("annual_leave_days")
+  status                  AppendixStatus @default(active)
+  salaryReviewDate        DateTime?      @map("salary_review_date") @db.Date
+  attachmentUrl           String?        @map("attachment_url")
+  effectiveDate           DateTime       @map("effective_date") @db.Date
+  createdAt               DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  createdById             String?        @map("created_by") @db.Uuid
+
+  contract Contract @relation(fields: [contractId], references: [id])
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@map("contract_appendices")
+}
+
+model Payroll {
+  id                      String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  employeeId              String                @map("employee_id") @db.Uuid
+  payPeriod               String                @map("pay_period") @db.VarChar(7)
+  baseSalary              Decimal?              @map("base_salary") @db.Decimal(15, 2)
+  responsibilityAllowance Decimal?              @default(0) @map("responsibility_allowance") @db.Decimal(15, 2)
+  travelAllowance         Decimal?              @default(0) @map("travel_allowance") @db.Decimal(15, 2)
+  salesCommission         Decimal?              @default(0) @map("sales_commission") @db.Decimal(15, 2)
+  companyBonus            Decimal?              @default(0) @map("company_bonus") @db.Decimal(15, 2)
+  socialInsurance           Decimal?            @default(0) @map("social_insurance") @db.Decimal(15, 2)
+  holidayBonus            Decimal?              @default(0) @map("holiday_bonus") @db.Decimal(15, 2)
+  revenuePenalty          Decimal?              @default(0) @map("revenue_penalty") @db.Decimal(15, 2)
+  advance                 Decimal?              @default(0) @db.Decimal(15, 2)
+  unpaidLeaveDays         Int?                  @default(0) @map("unpaid_leave_days")
+  unpaidLeaveAmount       Decimal?              @default(0) @map("unpaid_leave_amount") @db.Decimal(15, 2)
+  personalIncomeTax       Decimal?              @default(0) @map("personal_income_tax") @db.Decimal(15, 2)
+  approvalStatus          PayrollApprovalStatus @default(draft) @map("approval_status")
+  createdAt               DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  createdById             String?               @map("created_by") @db.Uuid
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@unique([employeeId, payPeriod])
+  @@map("payroll")
+}
+
+model LeaveRequest {
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  employeeId  String      @map("employee_id") @db.Uuid
+  content     String?
+  status      LeaveStatus @default(pending)
+  approvedAt  DateTime?   @map("approved_at") @db.Timestamptz
+  approvedById String?    @map("approved_by") @db.Uuid
+  leaveDays   Decimal     @map("leave_days") @db.Decimal(4, 1)
+  leaveFrom   DateTime    @map("leave_from") @db.Timestamptz
+  leaveTo     DateTime    @map("leave_to") @db.Timestamptz
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  createdById String?     @map("created_by") @db.Uuid
+
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  approvedBy User?    @relation("LeaveApprovedBy", fields: [approvedById], references: [id])
+
+  @@map("leave_requests")
+}
+
+model Attendance {
+  id        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String         @map("user_id") @db.Uuid
+  type      AttendanceType
+  latitude  Float?         @map("latitude")
+  longitude Float?         @map("longitude")
+  checkedAt DateTime       @default(now()) @map("checked_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("attendance")
+}
+
+model Availability {
+  id        String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String             @map("user_id") @db.Uuid
+  status    AvailabilityStatus @default(available)
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("availability")
+}
+
+model Source {
+  id   String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name String @unique @db.VarChar(200)
+
+  contacts  Contact[]
+  companies Company[]
+  deals     Deal[]
+
+  @@map("sources")
+}
+
+model ServiceCategory {
+  id          String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String  @unique @db.VarChar(200)
+  description String?
+
+  services Service[]
+
+  @@map("service_categories")
+}
+
+model Service {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  categoryId     String   @map("category_id") @db.Uuid
+  name           String   @db.VarChar(200)
+  description    String?
+  referencePrice Decimal? @map("reference_price") @db.Decimal(15, 2)
+  notes          String?
+
+  category ServiceCategory @relation(fields: [categoryId], references: [id])
+  deals    Deal[]
+  tasks    Task[]
+
+  @@map("services")
+}
+
+model Contact {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  contactCode  String      @unique @map("contact_code") @db.VarChar(50)
+  fullName     String      @map("full_name") @db.VarChar(200)
+  position     String?     @db.VarChar(100)
+  email        String?     @db.VarChar(255)
+  phone        String?     @db.VarChar(20)
+  type         ContactType @default(customer)
+  sourceId     String?     @map("source_id") @db.Uuid
+  owner1Id     String?     @map("owner_1_id") @db.Uuid
+  owner2Id     String?     @map("owner_2_id") @db.Uuid
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  createdById  String?     @map("created_by") @db.Uuid
+
+  source  Source? @relation(fields: [sourceId], references: [id])
+  owner1  User?   @relation("ContactOwner1", fields: [owner1Id], references: [id])
+  owner2  User?   @relation("ContactOwner2", fields: [owner2Id], references: [id])
+  companies Company[] @relation("CompanyPrimaryContact")
+  partnerCommissions PartnerCommission[]
+
+  @@map("contacts")
+}
+
+model Company {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyCode      String    @unique @map("company_code") @db.VarChar(50)
+  name             String    @db.VarChar(300)
+  address          String?
+  taxCode          String?   @unique @map("tax_code") @db.VarChar(50)
+  industry         String?   @db.VarChar(200)
+  primaryContactId String?   @map("primary_contact_id") @db.Uuid
+  sourceId         String?   @map("source_id") @db.Uuid
+  owner1Id         String?   @map("owner_1_id") @db.Uuid
+  owner2Id         String?   @map("owner_2_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  createdById      String?   @map("created_by") @db.Uuid
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz
+
+  primaryContact Contact? @relation("CompanyPrimaryContact", fields: [primaryContactId], references: [id])
+  source         Source?  @relation(fields: [sourceId], references: [id])
+  owner1         User?    @relation("CompanyOwner1", fields: [owner1Id], references: [id])
+  owner2         User?    @relation("CompanyOwner2", fields: [owner2Id], references: [id])
+  deals          Deal[]
+  tasks          Task[]
+
+  @@map("companies")
+}
+
+model Deal {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name         String    @db.VarChar(300)
+  companyId    String?   @map("company_id") @db.Uuid
+  contactId    String?   @map("contact_id") @db.Uuid
+  referrerName String?   @map("referrer_name") @db.VarChar(200)
+  description  String?
+  serviceId    String?   @map("service_id") @db.Uuid
+  stage        Int       @default(0)
+  sourceId     String?   @map("source_id") @db.Uuid
+  owner1Id     String?   @map("owner_1_id") @db.Uuid
+  owner2Id     String?   @map("owner_2_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  createdById  String?   @map("created_by") @db.Uuid
+  updatedAt    DateTime? @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz
+
+  company  Company? @relation(fields: [companyId], references: [id])
+  service  Service? @relation(fields: [serviceId], references: [id])
+  source   Source?  @relation(fields: [sourceId], references: [id])
+  owner1   User?    @relation("DealOwner1", fields: [owner1Id], references: [id])
+  owner2   User?    @relation("DealOwner2", fields: [owner2Id], references: [id])
+  tasks    Task[]
+  activities Activity[]
+  invoices Invoice[]
+  quotations Quotation[]
+
+  @@map("deals")
+}
+
+model RecurringDeal {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name            String    @db.VarChar(300)
+  companyId       String?   @map("company_id") @db.Uuid
+  contactId       String?   @map("contact_id") @db.Uuid
+  referrerName    String?   @map("referrer_name") @db.VarChar(200)
+  description     String?
+  serviceId       String?   @map("service_id") @db.Uuid
+  stage           Int       @default(0)
+  recurrenceType  String?   @map("recurrence_type") @db.VarChar(50)
+  sourceId        String?   @map("source_id") @db.Uuid
+  owner1Id        String?   @map("owner_1_id") @db.Uuid
+  owner2Id        String?   @map("owner_2_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  createdById     String?   @map("created_by") @db.Uuid
+  updatedAt       DateTime? @updatedAt @map("updated_at") @db.Timestamptz
+
+  cycles Cycle[]
+  tasks  Task[]
+
+  @@map("recurring_deals")
+}
+
+model Cycle {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name            String    @db.VarChar(300)
+  recurringDealId String    @map("recurring_deal_id") @db.Uuid
+  companyId       String?   @map("company_id") @db.Uuid
+  contactId       String?   @map("contact_id") @db.Uuid
+  description     String?
+  serviceId       String?   @map("service_id") @db.Uuid
+  stage           Int       @default(0)
+  owner1Id        String?   @map("owner_1_id") @db.Uuid
+  owner2Id        String?   @map("owner_2_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  createdById     String?   @map("created_by") @db.Uuid
+  updatedAt       DateTime? @updatedAt @map("updated_at") @db.Timestamptz
+
+  recurringDeal RecurringDeal @relation(fields: [recurringDealId], references: [id])
+  quotations    Quotation[]
+  invoices      Invoice[]
+  tasks         Task[]
+
+  @@map("cycles")
+}
+
+model Quotation {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  quoteType   QuoteType @map("quote_type")
+  dealId      String?   @map("deal_id") @db.Uuid
+  cycleId     String?   @map("cycle_id") @db.Uuid
+  companyId   String?   @map("company_id") @db.Uuid
+  contactId   String?   @map("contact_id") @db.Uuid
+  serviceId   String?   @map("service_id") @db.Uuid
+  notes       String?
+  serviceFee  Decimal   @map("service_fee") @db.Decimal(15, 2)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  createdById String?   @map("created_by") @db.Uuid
+
+  deal     Deal?   @relation(fields: [dealId], references: [id])
+  cycle    Cycle?  @relation(fields: [cycleId], references: [id])
+  invoices Invoice[]
+  payments Payment[]
+
+  @@map("quotations")
+}
+
+model Invoice {
+  id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoiceCode       String        @unique @map("invoice_code") @db.VarChar(50)
+  invoiceType       InvoiceType   @map("invoice_type")
+  status            InvoiceStatus @default(draft)
+  customerCode      String?       @map("customer_code") @db.VarChar(50)
+  dealId            String?       @map("deal_id") @db.Uuid
+  cycleId           String?       @map("cycle_id") @db.Uuid
+  companyId         String?       @map("company_id") @db.Uuid
+  contactId         String?       @map("contact_id") @db.Uuid
+  quotationId       String?       @map("quotation_id") @db.Uuid
+  serviceId         String?       @map("service_id") @db.Uuid
+  serviceCategoryId String?       @map("service_category_id") @db.Uuid
+  partnerName       String?       @map("partner_name") @db.VarChar(200)
+  partnerCommission Decimal?      @default(0) @map("partner_commission") @db.Decimal(15, 2)
+  vatRate           Decimal?      @default(0) @map("vat_rate") @db.Decimal(5, 2)
+  vatAmount         Decimal?      @default(0) @map("vat_amount") @db.Decimal(15, 2)
+  amount            Decimal       @db.Decimal(15, 2)
+  quoteDate         DateTime?     @map("quote_date") @db.Date
+  billingPeriod     String?       @map("billing_period") @db.VarChar(50)
+  notes             String?
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  createdById       String?       @map("created_by") @db.Uuid
+  deletedAt         DateTime?     @map("deleted_at") @db.Timestamptz
+
+  deal      Deal?      @relation(fields: [dealId], references: [id])
+  cycle     Cycle?     @relation(fields: [cycleId], references: [id])
+  quotation Quotation? @relation(fields: [quotationId], references: [id])
+  activities Activity[]
+  reminders Reminder[]
+
+  @@map("invoices")
+}
+
+model Payment {
+  id                 String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  quotationId        String?                   @map("quotation_id") @db.Uuid
+  dealId             String?                   @map("deal_id") @db.Uuid
+  cycleId            String?                   @map("cycle_id") @db.Uuid
+  serviceId          String?                   @map("service_id") @db.Uuid
+  notes              String?
+  amount             Decimal                   @db.Decimal(15, 2)
+  paymentType        PaymentType               @map("payment_type")
+  confirmationStatus PaymentConfirmationStatus @default(pending) @map("confirmation_status")
+  confirmedAt        DateTime?                 @map("confirmed_at") @db.Timestamptz
+  confirmedById      String?                   @map("confirmed_by") @db.Uuid
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz
+  createdById        String?                   @map("created_by") @db.Uuid
+
+  quotation Quotation? @relation(fields: [quotationId], references: [id])
+
+  @@map("payments")
+}
+
+model PartnerCommission {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  quotationId      String?   @map("quotation_id") @db.Uuid
+  dealId           String?   @map("deal_id") @db.Uuid
+  cycleId          String?   @map("cycle_id") @db.Uuid
+  partnerId        String    @map("partner_id") @db.Uuid
+  commissionAmount Decimal   @map("commission_amount") @db.Decimal(15, 2)
+  notes            String?
+  paidAt           DateTime? @map("paid_at") @db.Timestamptz
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  createdById      String?   @map("created_by") @db.Uuid
+
+  partner Contact @relation(fields: [partnerId], references: [id])
+
+  @@map("partner_commissions")
+}
+
+model Task {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskType        TaskType @default(normal) @map("task_type")
+  name            String   @db.VarChar(300)
+  dealId          String?  @map("deal_id") @db.Uuid
+  recurringDealId String?  @map("recurring_deal_id") @db.Uuid
+  cycleId         String?  @map("cycle_id") @db.Uuid
+  companyId       String?  @map("company_id") @db.Uuid
+  serviceId       String?  @map("service_id") @db.Uuid
+  stage           Int      @default(0)
+  content         String?
+  assigneeId      String?  @map("assignee_id") @db.Uuid
+  supporterId     String?  @map("supporter_id") @db.Uuid
+  parentTaskId    String?  @map("parent_task_id") @db.Uuid
+  deadline        DateTime? @db.Date
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  createdById     String?  @map("created_by") @db.Uuid
+  updatedAt       DateTime? @updatedAt @map("updated_at") @db.Timestamptz
+
+  deal          Deal?          @relation(fields: [dealId], references: [id])
+  recurringDeal RecurringDeal? @relation(fields: [recurringDealId], references: [id])
+  cycle         Cycle?         @relation(fields: [cycleId], references: [id])
+  company       Company?       @relation(fields: [companyId], references: [id])
+  service       Service?       @relation(fields: [serviceId], references: [id])
+  assignee      User?          @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  supporter     User?          @relation("TaskSupporter", fields: [supporterId], references: [id])
+  parentTask    Task?          @relation("Subtasks", fields: [parentTaskId], references: [id])
+  subtasks      Task[]         @relation("Subtasks")
+  reviews       TaskReview[]
+  activities    Activity[]
+  reminders     Reminder[]
+
+  @@map("tasks")
+}
+
+model TaskReview {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId      String   @map("task_id") @db.Uuid
+  score       Int
+  notes       String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  createdById String?  @map("created_by") @db.Uuid
+
+  task Task @relation(fields: [taskId], references: [id])
+
+  @@map("task_reviews")
+}
+
+model Activity {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  activityType    ActivityType @map("activity_type")
+  dealId          String?      @map("deal_id") @db.Uuid
+  taskId          String?      @map("task_id") @db.Uuid
+  recurringDealId String?      @map("recurring_deal_id") @db.Uuid
+  cycleId         String?      @map("cycle_id") @db.Uuid
+  invoiceId       String?      @map("invoice_id") @db.Uuid
+  content         String?
+  location        String?      @db.VarChar(300)
+  startedAt       DateTime?    @map("started_at") @db.Timestamptz
+  endedAt         DateTime?    @map("ended_at") @db.Timestamptz
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  createdById     String       @map("created_by") @db.Uuid
+
+  deal    Deal?    @relation(fields: [dealId], references: [id])
+  task    Task?    @relation(fields: [taskId], references: [id])
+  invoice Invoice? @relation(fields: [invoiceId], references: [id])
+
+  @@map("activities")
+}
+
+model Reminder {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title           String         @db.VarChar(300)
+  content         String?
+  dealId          String?        @map("deal_id") @db.Uuid
+  taskId          String?        @map("task_id") @db.Uuid
+  recurringDealId String?        @map("recurring_deal_id") @db.Uuid
+  cycleId         String?        @map("cycle_id") @db.Uuid
+  invoiceId       String?        @map("invoice_id") @db.Uuid
+  remindAt        DateTime       @map("remind_at") @db.Timestamptz
+  status          ReminderStatus @default(pending)
+  botCode         String?        @map("bot_code") @db.VarChar(100)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  createdById     String         @map("created_by") @db.Uuid
+
+  task    Task?    @relation(fields: [taskId], references: [id])
+  invoice Invoice? @relation(fields: [invoiceId], references: [id])
+
+  @@map("reminders")
+}
+
+model AuditLog {
+  id         String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tableName  String      @map("table_name") @db.VarChar(100)
+  recordId   String      @map("record_id") @db.Uuid
+  action     AuditAction
+  changedById String?    @map("changed_by") @db.Uuid
+  changedAt  DateTime    @default(now()) @map("changed_at") @db.Timestamptz
+  oldValues  Json?       @map("old_values")
+  newValues  Json?       @map("new_values")
+
+  changedBy User? @relation(fields: [changedById], references: [id])
+
+  @@map("audit_logs")
+}
+
+model EmailQueue {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recipientEmail String           @map("recipient_email") @db.VarChar(255)
+  subject        String           @db.VarChar(500)
+  htmlBody       String           @map("html_body")
+  status         EmailQueueStatus @default(pending)
+  retryCount     Int              @default(0) @map("retry_count")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  sentAt         DateTime?        @map("sent_at") @db.Timestamptz
+
+  @@map("email_queue")
+}
+
+model AppSetting {
+  id    String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key   String @unique @db.VarChar(100)
+  value Json
+
+  @@map("app_settings")
+}

@@ -1,0 +1,14 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-glaw-primary: #1e3a5f;
+  --color-glaw-accent: #2563eb;
+  --color-glaw-success: #16a34a;
+  --color-glaw-danger: #dc2626;
+  --color-glaw-warning: #d97706;
+  --color-glaw-muted: #64748b;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
